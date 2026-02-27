@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sudoku Deluxe - Play Online</title>
+    <style>
+        /* ── Reset & Base ── */
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            min-height:100vh;
+            font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;
+            background:linear-gradient(135deg,#0f0c29,#302b63,#24243e);
+            color:#fff;
+            display:flex; flex-direction:column; align-items:center;
+            overflow-x:hidden;
+        }
+
+        /* ── Top Bar ── */
+        .topbar {
+            width:100%; max-width:620px;
+            display:flex; justify-content:space-between; align-items:center;
+            padding:20px 10px 10px;
+        }
+        .topbar h2 { font-size:1.4rem; color:#ffd200; }
+        .timer-box {
+            background:rgba(255,255,255,0.1); border-radius:12px;
+            padding:8px 18px; font-size:1.1rem; font-weight:bold;
+            color:#c7ceea; border:1px solid rgba(255,255,255,0.1);
+        }
+
+        /* ── Controls ── */
+        .controls { display:flex; gap:10px; margin:10px 0 14px; flex-wrap:wrap; justify-content:center; }
+        .btn {
+            padding:10px 22px; border:none; border-radius:50px;
+            font-size:0.95rem; font-weight:bold; cursor:pointer;
+            color:#1a1a2e; transition:transform .2s,box-shadow .2s;
+        }
+        .btn:hover { transform:translateY(-2px); }
+        .btn-gold { background:linear-gradient(135deg,#ffd200,#f7971e); box-shadow:0 4px 16px rgba(255,210,0,.3); }
+        .btn-teal { background:linear-gradient(135deg,#20c997,#b5ead7); box-shadow:0 4px 16px rgba(32,201,151,.3); }
+        .btn-pink { background:linear-gradient(135deg,#ff6fc8,#ff9aa2); box-shadow:0 4px 16px rgba(255,111,200,.3); }
+        .btn-purple { background:linear-gradient(135deg,#845ef7,#c7ceea); box-shadow:0 4px 16px rgba(132,94,247,.3); }
+
+        /* ── Status ── */
+        .status {
+            font-size:1rem; padding:6px 20px; border-radius:20px;
+            background:rgba(255,255,255,0.07); color:#b5ead7;
+            margin-bottom:10px; min-height:32px; text-align:center;
+        }
+
+        /* ── Sudoku Grid ── */
+        .grid-wrapper {
+            display:inline-block;
+            background:#1a1a2e; border-radius:16px;
+            padding:12px; box-shadow:0 8px 32px rgba(0,0,0,.5);
+            border:2px solid rgba(255,255,255,0.08);
+        }
+        table { border-collapse:collapse; }
+        td {
+            width:52px; height:52px; text-align:center; vertical-align:middle;
+            font-size:1.4rem; font-weight:bold;
+            border:1px solid rgba(255,255,255,0.12);
+            position:relative;
+        }
+        td input {
+            width:100%; height:100%; border:none; outline:none;
+            background:transparent; color:#fff;
+            font-size:1.4rem; font-weight:bold; text-align:center;
+            caret-color:#ffd200;
+        }
+        td input:focus { background:rgba(255,210,0,0.08); }
+        td input::selection { background:rgba(255,210,0,0.2); }
+        td.given input { color:#6bcb77; cursor:default; }
+        td.conflict input { color:#ff6b6b !important; }
+        td.selected { background:rgba(255,210,0,0.12) !important; }
+
+        /* Thick borders for 3x3 / 2x3 boxes */
+        .border-right { border-right:3px solid rgba(255,210,0,0.5) !important; }
+        .border-bottom { border-bottom:3px solid rgba(255,210,0,0.5) !important; }
+
+        /* ── Notes (pencil marks) ── */
+        .notes-grid {
+            position:absolute; top:0; left:0; width:100%; height:100%;
+            display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr);
+            pointer-events:none; padding:2px;
+        }
+        .notes-grid span {
+            font-size:0.55rem; color:#c7ceea; display:flex;
+            align-items:center; justify-content:center; line-height:1;
+        }
+        td.has-notes input { color:transparent !important; caret-color:transparent; }
+
+        /* Hint glow */
+        td.hinted { animation:hintGlow 1.5s ease; }
+        @keyframes hintGlow {
+            0%   { box-shadow:inset 0 0 20px rgba(32,201,151,0.8); }
+            100% { box-shadow:none; }
+        }
+        td.hinted input { color:#20c997 !important; }
+
+        /* Notes mode toggle */
+        .btn.active-mode { outline:3px solid #ffd200; outline-offset:2px; }
+
+        /* ── Number Pad ── */
+        .numpad { display:flex; gap:8px; margin:16px 0; flex-wrap:wrap; justify-content:center; }
+        .numpad button {
+            width:46px; height:46px; border:none; border-radius:12px;
+            font-size:1.2rem; font-weight:bold; cursor:pointer;
+            background:rgba(255,255,255,0.1); color:#fff;
+            border:1px solid rgba(255,255,255,0.1);
+            transition:background .15s,transform .1s;
+        }
+        .numpad button:hover { background:rgba(255,210,0,0.25); transform:scale(1.1); }
+
+        /* ── Celebration Overlay ── */
+        .celebration-overlay {
+            position:fixed; top:0; left:0; width:100%; height:100%;
+            display:none; justify-content:center; align-items:center;
+            z-index:100; background:rgba(15,12,41,0.85);
+            backdrop-filter:blur(8px);
+        }
+        .celebration-overlay.active { display:flex; }
+
+        .card {
+            text-align:center; padding:40px 50px; border-radius:24px;
+            background:rgba(255,255,255,0.07); backdrop-filter:blur(16px);
+            border:1px solid rgba(255,255,255,0.15);
+            box-shadow:0 8px 32px rgba(0,0,0,.4);
+            animation:cardEntry .8s cubic-bezier(.17,.67,.35,1.2) forwards;
+            opacity:0; transform:scale(.5);
+        }
+        @keyframes cardEntry { to { opacity:1; transform:scale(1); } }
+
+        .trophy { font-size:70px; animation:bounce 1s ease-in-out infinite alternate; display:inline-block; }
+        @keyframes bounce { from{transform:translateY(0)} to{transform:translateY(-16px)} }
+
+        .card h1 {
+            font-size:2.5rem;
+            background:linear-gradient(90deg,#f7971e,#ffd200,#f7971e);
+            background-size:200%; -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+            animation:shimmer 2s linear infinite; margin:12px 0 6px;
+        }
+        @keyframes shimmer { 0%{background-position:-200% center} 100%{background-position:200% center} }
+
+        .card .subtitle { color:#c0b8ff; font-size:1.1rem; margin-bottom:20px; }
+        .stars { display:flex; justify-content:center; gap:10px; margin-bottom:20px; }
+        .star { font-size:36px; opacity:0; animation:starPop .4s ease forwards; }
+        .star:nth-child(1){animation-delay:.5s} .star:nth-child(2){animation-delay:.8s} .star:nth-child(3){animation-delay:1.1s}
+        @keyframes starPop { 0%{transform:scale(0) rotate(-30deg);opacity:0} 60%{transform:scale(1.4) rotate(10deg);opacity:1} 100%{transform:scale(1) rotate(0);opacity:1} }
+
+        .stats { display:flex; justify-content:center; gap:20px; margin-bottom:24px; }
+        .stat-box {
+            background:rgba(255,255,255,0.1); border-radius:12px;
+            padding:12px 20px; text-align:center; border:1px solid rgba(255,255,255,0.1);
+        }
+        .stat-box .value { font-size:1.4rem; font-weight:bold; color:#ffd200; }
+        .stat-box .label { font-size:.75rem; color:#a99ee8; margin-top:2px; }
+
+        /* ── Confetti ── */
+        .confetti-container { position:fixed; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:110; }
+        .confetti {
+            position:absolute; top:-20px; width:12px; height:12px;
+            opacity:0; animation:confettiFall linear forwards;
+        }
+        @keyframes confettiFall { 0%{transform:translateY(0) rotate(0);opacity:1} 100%{transform:translateY(105vh) rotate(720deg);opacity:.3} }
+
+        .firework {
+            position:fixed; width:6px; height:6px; border-radius:50%;
+            opacity:0; animation:burst 1s ease-out forwards; z-index:111;
+        }
+        @keyframes burst { 0%{transform:scale(0);opacity:1} 50%{opacity:1} 100%{transform:scale(12);opacity:0} }
+
+        /* ── Floating Rings ── */
+        .ring {
+            position:fixed; border:3px solid rgba(255,255,255,0.05);
+            border-radius:50%; animation:floatRing 6s ease-in-out infinite; pointer-events:none;
+        }
+        @keyframes floatRing { 0%,100%{transform:translateY(0) rotate(0)} 50%{transform:translateY(-30px) rotate(180deg)} }
+        .ring:nth-child(1){width:120px;height:120px;top:10%;left:5%;animation-duration:7s}
+        .ring:nth-child(2){width:80px;height:80px;top:75%;left:12%;animation-duration:5s;animation-delay:1s}
+        .ring:nth-child(3){width:140px;height:140px;top:15%;right:8%;animation-duration:8s;animation-delay:2s}
+        .ring:nth-child(4){width:60px;height:60px;bottom:12%;right:18%;animation-duration:6s}
+
+        @media(max-width:560px) {
+            td { width:38px; height:38px; font-size:1rem; }
+            td input { font-size:1rem; }
+            .card { padding:24px 20px; }
+            .card h1 { font-size:1.6rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="ring"></div><div class="ring"></div><div class="ring"></div><div class="ring"></div>
+
+    <!-- Top Bar -->
+    <div class="topbar">
+        <h2>🧩 Sudoku</h2>
+        <div class="timer-box" id="timer">⏱ 00:00</div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+        <button class="btn btn-gold" onclick="newGame(9,'easy')">9×9 Easy</button>
+        <button class="btn btn-teal" onclick="newGame(9,'hard')">9×9 Hard</button>
+        <button class="btn btn-pink" onclick="newGame(6,'easy')">6×6 Easy</button>
+        <button class="btn btn-pink" onclick="newGame(6,'hard')">6×6 Hard</button>
+        <button class="btn btn-purple" onclick="solveBoard()">Auto Solve</button>
+    </div>
+
+    <!-- Status -->
+    <div class="status" id="status">Pick a difficulty and start playing!</div>
+
+    <!-- Sudoku Grid -->
+    <div class="grid-wrapper">
+        <table id="grid"></table>
+    </div>
+
+    <!-- Number Pad -->
+    <div class="numpad" id="numpad"></div>
+
+    <!-- Tools Row -->
+    <div class="controls">
+        <button class="btn btn-teal" onclick="giveHint()">💡 Hint</button>
+        <button class="btn btn-pink" id="notesBtn" onclick="toggleNotesMode()">✏️ Notes</button>
+        <button class="btn btn-purple" onclick="clearNotes()">🧹 Clear Notes</button>
+    </div>
+
+    <!-- Celebration Overlay -->
+    <div class="celebration-overlay" id="celebrationOverlay">
+        <div class="confetti-container" id="confetti"></div>
+        <div class="card">
+            <div class="trophy">🏆</div>
+            <h1>PUZZLE SOLVED!</h1>
+            <p class="subtitle">You conquered the Sudoku grid!</p>
+            <div class="stars"><span class="star">⭐</span><span class="star">⭐</span><span class="star">⭐</span></div>
+            <div class="stats">
+                <div class="stat-box"><div class="value" id="winGrid">9×9</div><div class="label">Grid</div></div>
+                <div class="stat-box"><div class="value" id="winTime">00:00</div><div class="label">Time</div></div>
+                <div class="stat-box"><div class="value" id="winHints">0</div><div class="label">Hints</div></div>
+            </div>
+            <button class="btn btn-gold" onclick="closeCelebration()">🎮 Play Again</button>
+        </div>
+    </div>
+
+    <script>
+    /* ══════════════  SUDOKU ENGINE (JS)  ══════════════ */
+    let SIZE=9, BOX_R=3, BOX_C=3;
+    let board=[], solution=[], given=[];
+    let selectedR=-1, selectedC=-1;
+    let timerInterval=null, startTime=0, elapsed=0, gameActive=false;
+    let notesMode=false, hintsUsed=0;
+    let notes=[];  // notes[r][c] = Set of candidate numbers
+
+    function setSize(s){ SIZE=s; BOX_R=s===9?3:2; BOX_C=3; }
+
+    function isValid(b,r,c,n){
+        for(let i=0;i<SIZE;i++){
+            if(i!==c && b[r][i]===n) return false;
+            if(i!==r && b[i][c]===n) return false;
+        }
+        let sr=Math.floor(r/BOX_R)*BOX_R, sc=Math.floor(c/BOX_C)*BOX_C;
+        for(let i=sr;i<sr+BOX_R;i++)
+            for(let j=sc;j<sc+BOX_C;j++)
+                if((i!==r||j!==c)&&b[i][j]===n) return false;
+        return true;
+    }
+
+    function solve(b){
+        for(let r=0;r<SIZE;r++)
+            for(let c=0;c<SIZE;c++)
+                if(b[r][c]===0){
+                    let nums=[...Array(SIZE)].map((_,i)=>i+1);
+                    for(let i=nums.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[nums[i],nums[j]]=[nums[j],nums[i]];}
+                    for(let n of nums){
+                        if(isValid(b,r,c,n)){ b[r][c]=n; if(solve(b)) return true; b[r][c]=0; }
+                    }
+                    return false;
+                }
+        return true;
+    }
+
+    function generatePuzzle(diff){
+        let b=Array.from({length:SIZE},()=>Array(SIZE).fill(0));
+        solve(b);
+        solution=b.map(r=>[...r]);
+        let remove=diff==='hard'?(SIZE===9?52:20):(SIZE===9?38:13);
+        let display=b.map(r=>[...r]);
+        while(remove>0){
+            let r=Math.floor(Math.random()*SIZE), c=Math.floor(Math.random()*SIZE);
+            if(display[r][c]!==0){ display[r][c]=0; remove--; }
+        }
+        return display;
+    }
+
+    /* ══════════════  TIMER  ══════════════ */
+    function startTimer(){
+        startTime=Date.now(); elapsed=0; gameActive=true;
+        clearInterval(timerInterval);
+        timerInterval=setInterval(()=>{
+            elapsed=Math.floor((Date.now()-startTime)/1000);
+            document.getElementById('timer').textContent='⏱ '+fmtTime(elapsed);
+        },500);
+    }
+    function stopTimer(){ clearInterval(timerInterval); gameActive=false; }
+    function fmtTime(s){ let m=Math.floor(s/60); s=s%60; return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'); }
+
+    /* ══════════════  BUILD GRID  ══════════════ */
+    function buildGrid(){
+        let tbl=document.getElementById('grid');
+        tbl.innerHTML='';
+        notes=Array.from({length:SIZE},()=>Array.from({length:SIZE},()=>new Set()));
+        for(let r=0;r<SIZE;r++){
+            let tr=document.createElement('tr');
+            for(let c=0;c<SIZE;c++){
+                let td=document.createElement('td');
+                if((c+1)%BOX_C===0 && c<SIZE-1) td.classList.add('border-right');
+                if((r+1)%BOX_R===0 && r<SIZE-1) td.classList.add('border-bottom');
+
+                let inp=document.createElement('input');
+                inp.maxLength=1;
+                inp.dataset.r=r; inp.dataset.c=c;
+
+                // Notes overlay (3x3 mini-grid for pencil marks)
+                let ng=document.createElement('div');
+                ng.classList.add('notes-grid');
+                ng.dataset.r=r; ng.dataset.c=c;
+                for(let n=1;n<=9;n++){
+                    let sp=document.createElement('span');
+                    sp.dataset.n=n;
+                    ng.appendChild(sp);
+                }
+                td.appendChild(ng);
+
+                if(board[r][c]!==0){
+                    inp.value=board[r][c];
+                    inp.readOnly=true;
+                    td.classList.add('given');
+                    given[r][c]=true;
+                } else {
+                    given[r][c]=false;
+                }
+
+                inp.addEventListener('focus',()=>selectCell(r,c));
+                inp.addEventListener('input',(e)=>handleInput(e,r,c));
+                td.appendChild(inp);
+                tr.appendChild(td);
+            }
+            tbl.appendChild(tr);
+        }
+        buildNumpad();
+    }
+
+    function buildNumpad(){
+        let pad=document.getElementById('numpad'); pad.innerHTML='';
+        for(let n=1;n<=SIZE;n++){
+            let b=document.createElement('button');
+            b.textContent=n;
+            b.addEventListener('click',()=>enterNumber(n));
+            pad.appendChild(b);
+        }
+        let clr=document.createElement('button'); clr.textContent='✕'; clr.style.color='#ff6b6b';
+        clr.addEventListener('click',()=>enterNumber(0));
+        pad.appendChild(clr);
+    }
+
+    function selectCell(r,c){
+        selectedR=r; selectedC=c;
+        document.querySelectorAll('#grid td').forEach(td=>td.classList.remove('selected'));
+        getCell(r,c)?.parentElement.classList.add('selected');
+    }
+    function getCell(r,c){ return document.querySelector(`input[data-r="${r}"][data-c="${c}"]`); }
+
+    function enterNumber(n){
+        if(selectedR<0||given[selectedR][selectedC]) return;
+        let r=selectedR, c=selectedC;
+        if(notesMode && n>0){
+            toggleNote(r,c,n);
+            return;
+        }
+        // Normal mode — place number
+        let inp=getCell(r,c);
+        let td=inp.parentElement;
+        if(n===0){ inp.value=''; board[r][c]=0; }
+        else { inp.value=n; board[r][c]=n; notes[r][c].clear(); renderNotes(r,c); }
+        td.classList.remove('has-notes');
+        validateAll();
+    }
+
+    function handleInput(e,r,c){
+        if(notesMode){ e.target.value=''; return; }
+        let v=e.target.value.replace(/[^1-9]/g,'');
+        if(SIZE===6) v=v.replace(/[7-9]/g,'');
+        e.target.value=v;
+        board[r][c]=v?parseInt(v):0;
+        if(v){ notes[r][c].clear(); renderNotes(r,c); e.target.parentElement.classList.remove('has-notes'); }
+        validateAll();
+    }
+
+    /* ══════════════  NOTES  ══════════════ */
+    function toggleNotesMode(){
+        notesMode=!notesMode;
+        document.getElementById('notesBtn').classList.toggle('active-mode',notesMode);
+        document.getElementById('status').textContent=notesMode?'✏️ Notes mode ON — tap numbers to pencil-mark':'Notes mode OFF';
+    }
+
+    function toggleNote(r,c,n){
+        if(board[r][c]!==0) return; // can't note on filled cells
+        let s=notes[r][c];
+        if(s.has(n)) s.delete(n); else s.add(n);
+        renderNotes(r,c);
+        let td=getCell(r,c).parentElement;
+        td.classList.toggle('has-notes',s.size>0);
+    }
+
+    function renderNotes(r,c){
+        let ng=document.querySelector(`.notes-grid[data-r="${r}"][data-c="${c}"]`);
+        if(!ng) return;
+        ng.querySelectorAll('span').forEach(sp=>{
+            let n=parseInt(sp.dataset.n);
+            sp.textContent=notes[r][c].has(n)?n:'';
+        });
+    }
+
+    function clearNotes(){
+        for(let r=0;r<SIZE;r++)
+            for(let c=0;c<SIZE;c++){ notes[r][c].clear(); renderNotes(r,c); }
+        document.querySelectorAll('#grid td').forEach(td=>td.classList.remove('has-notes'));
+        document.getElementById('status').textContent='🧹 All notes cleared';
+    }
+
+    /* ══════════════  HINT  ══════════════ */
+    function giveHint(){
+        if(selectedR<0){ document.getElementById('status').textContent='💡 Select an empty cell first!'; return; }
+        let r=selectedR, c=selectedC;
+        if(given[r][c]||board[r][c]===solution[r][c]){ document.getElementById('status').textContent='💡 That cell is already correct!'; return; }
+        let ans=solution[r][c];
+        board[r][c]=ans;
+        notes[r][c].clear(); renderNotes(r,c);
+        let inp=getCell(r,c);
+        inp.value=ans;
+        let td=inp.parentElement;
+        td.classList.remove('has-notes');
+        td.classList.add('hinted');
+        setTimeout(()=>td.classList.remove('hinted'),1500);
+        hintsUsed++;
+        document.getElementById('status').textContent=`💡 Hint: cell filled! (${hintsUsed} hint${hintsUsed>1?'s':''} used)`;
+        validateAll();
+    }
+
+    /* ══════════════  VALIDATION  ══════════════ */
+    function validateAll(){
+        let allOk=true, full=true;
+        document.querySelectorAll('#grid td').forEach(td=>td.classList.remove('conflict'));
+        for(let r=0;r<SIZE;r++)
+            for(let c=0;c<SIZE;c++){
+                if(board[r][c]===0){ full=false; continue; }
+                if(!isValid(board,r,c,board[r][c])){
+                    getCell(r,c).parentElement.classList.add('conflict');
+                    allOk=false;
+                }
+            }
+        if(full && allOk){ stopTimer(); showCelebration(); }
+        document.getElementById('status').textContent=
+            full&&allOk?'🎉 Perfect!'
+            :!allOk?'❌ Conflicts detected'
+            :'Keep going…';
+    }
+
+    /* ══════════════  AUTO-SOLVE  ══════════════ */
+    function solveBoard(){
+        board=solution.map(r=>[...r]);
+        for(let r=0;r<SIZE;r++)
+            for(let c=0;c<SIZE;c++){
+                let inp=getCell(r,c);
+                inp.value=board[r][c];
+                if(!given[r][c]){ inp.style.color='#845ef7'; }
+            }
+        stopTimer();
+        document.getElementById('status').textContent='🤖 Auto-solved!';
+    }
+
+    /* ══════════════  NEW GAME  ══════════════ */
+    function newGame(size,diff){
+        closeCelebration();
+        setSize(size);
+        board=generatePuzzle(diff);
+        given=Array.from({length:SIZE},()=>Array(SIZE).fill(false));
+        selectedR=-1; selectedC=-1;
+        notesMode=false; hintsUsed=0;
+        document.getElementById('notesBtn').classList.remove('active-mode');
+        buildGrid();
+        startTimer();
+        document.getElementById('status').textContent=`${size}×${size} ${diff} — Go!`;
+    }
+
+    /* ══════════════  CELEBRATION  ══════════════ */
+    function showCelebration(){
+        document.getElementById('winGrid').textContent=SIZE+'×'+SIZE;
+        document.getElementById('winTime').textContent=fmtTime(elapsed);
+        document.getElementById('winHints').textContent=hintsUsed;
+        document.getElementById('celebrationOverlay').classList.add('active');
+        spawnConfetti(); spawnFireworks();
+    }
+    function closeCelebration(){
+        let o=document.getElementById('celebrationOverlay');
+        o.classList.remove('active');
+        document.getElementById('confetti').innerHTML='';
+    }
+
+    const COLORS=['#ff6b6b','#ffd93d','#6bcb77','#4d96ff','#ff6fc8','#845ef7','#20c997','#ff922b'];
+    function spawnConfetti(){
+        let c=document.getElementById('confetti'); c.innerHTML='';
+        for(let i=0;i<100;i++){
+            let p=document.createElement('div'); p.classList.add('confetti');
+            p.style.left=Math.random()*100+'%';
+            p.style.backgroundColor=COLORS[Math.floor(Math.random()*COLORS.length)];
+            p.style.animationDuration=(Math.random()*2+2)+'s';
+            p.style.animationDelay=(Math.random()*3)+'s';
+            p.style.borderRadius=Math.random()>.5?'50%':'2px';
+            p.style.width=(Math.random()*10+6)+'px';
+            p.style.height=(Math.random()*10+6)+'px';
+            c.appendChild(p);
+        }
+    }
+    function spawnFireworks(){
+        for(let i=0;i<8;i++) setTimeout(createFW,i*300);
+        for(let i=0;i<6;i++) setTimeout(createFW,2500+i*400);
+    }
+    function createFW(){
+        let f=document.createElement('div'); f.classList.add('firework');
+        f.style.left=Math.random()*90+5+'%'; f.style.top=Math.random()*60+10+'%';
+        let col=COLORS[Math.floor(Math.random()*COLORS.length)];
+        f.style.backgroundColor=col; f.style.boxShadow=`0 0 20px 8px ${col}`;
+        document.body.appendChild(f); setTimeout(()=>f.remove(),1200);
+    }
+
+    /* ══════════════  KEYBOARD  ══════════════ */
+    document.addEventListener('keydown',e=>{
+        if(e.key==='n'||e.key==='N') toggleNotesMode();
+        if(e.key==='h'||e.key==='H') giveHint();
+        if(e.key>='1'&&e.key<='9') enterNumber(parseInt(e.key));
+        if(e.key==='Backspace'||e.key==='Delete') enterNumber(0);
+        if(e.key==='ArrowUp'   && selectedR>0)       { selectCell(selectedR-1,selectedC); getCell(selectedR,selectedC).focus(); }
+        if(e.key==='ArrowDown' && selectedR<SIZE-1)   { selectCell(selectedR+1,selectedC); getCell(selectedR,selectedC).focus(); }
+        if(e.key==='ArrowLeft' && selectedC>0)         { selectCell(selectedR,selectedC-1); getCell(selectedR,selectedC).focus(); }
+        if(e.key==='ArrowRight'&& selectedC<SIZE-1)    { selectCell(selectedR,selectedC+1); getCell(selectedR,selectedC).focus(); }
+    });
+
+    /* ══════════════  INIT  ══════════════ */
+    newGame(9,'easy');
+    </script>
+</body>
+</html>
